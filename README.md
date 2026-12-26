@@ -49,7 +49,8 @@ The script uploads a clean temporary copy without `.git`, so the Vercel project 
 
 **Categories and budgets**
 - Per-category spend with its share of the month and progress against its budget; over-budget categories are flagged with an icon and label
-- Inline budget editing; add custom categories (up to 20 characters) and remove unused ones
+- **Edit categories**: rename, recolour, reorder or remove any category, including the defaults, and add your own (up to 20 characters). Removing a category moves its expenses to one you choose; Undo is available after saving
+- Per-category monthly budgets, set in the same editor
 - Select a category to filter the transaction list to it
 
 **Transactions**
@@ -136,3 +137,21 @@ Dates must be `YYYY-MM-DD`. Unknown categories are created on import; rows that 
 ## License
 
 Open source for portfolio and educational use.
+
+## Credits
+
+Made by [Johnvexcoder](https://johnvexcoder.github.io).
+
+<p>
+  <a href="https://johnvexcoder.github.io"><img src="https://img.shields.io/badge/Portfolio-johnvexcoder.github.io-4F46E5?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Portfolio"></a>
+  <a href="https://github.com/johnvexcoder"><img src="https://img.shields.io/badge/GitHub-johnvexcoder-181717?style=for-the-badge&logo=github&logoColor=white" alt="GitHub profile"></a>
+  <a href="https://github.com/johnvexcoder/Smart-Expense-Visualizer"><img src="https://img.shields.io/badge/Repository-Smart--Expense--Visualizer-181717?style=for-the-badge&logo=github&logoColor=white" alt="Repository"></a>
+</p>
+
+## Support
+
+If this project helps you, you can support my work on Ko-fi:
+
+<a href="https://ko-fi.com/johnvexcoder"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support me on Ko-fi"></a>
+
+[ko-fi.com/johnvexcoder](https://ko-fi.com/johnvexcoder)

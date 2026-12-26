@@ -50,6 +50,7 @@
             .field[aria-invalid="true"] { @apply border-red-500 focus:border-red-500 focus:ring-red-500/30; }
             .label { @apply mb-1.5 block text-xs font-medium text-slate-600 dark:text-slate-400; }
             .muted { @apply text-slate-500 dark:text-slate-400; }
+            .footer-link { @apply inline-flex items-center gap-1.5 rounded font-medium text-slate-700 underline decoration-slate-300 underline-offset-4 transition-colors hover:text-indigo-600 hover:decoration-indigo-400 dark:text-slate-300 dark:decoration-slate-600 dark:hover:text-indigo-400 dark:hover:decoration-indigo-400; }
             .menu-item { @apply flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-sm text-slate-700 hover:bg-slate-100 focus-visible:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800 dark:focus-visible:bg-slate-800; }
         }
     </style>
@@ -82,6 +83,9 @@
         <symbol id="i-sample" viewBox="0 0 24 24"><path d="M10 2v7.31M14 9.3V2M8.5 2h7M14 9.3a6.5 6.5 0 1 1-4 0"/><path d="M5.52 16h12.96"/></symbol>
         <symbol id="i-chev-up" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></symbol>
         <symbol id="i-chev-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+        <symbol id="i-github" viewBox="0 0 16 16"><path fill="currentColor" stroke="none" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></symbol>
+        <symbol id="i-coffee" viewBox="0 0 24 24"><path d="M10 2v2M14 2v2M6 2v2"/><path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"/></symbol>
+        <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></symbol>
         <symbol id="i-sort" viewBox="0 0 24 24"><path d="m7 15 5 5 5-5M7 9l5-5 5 5"/></symbol>
     </svg>
 
@@ -195,15 +199,19 @@
                         <h2 id="catHeading" class="text-base font-semibold">Categories</h2>
                         <p class="mt-0.5 text-sm muted">Spending against each monthly budget</p>
                     </div>
-                    <button type="button" id="editBudgetsBtn" class="btn-secondary">Edit budgets</button>
+                    <button type="button" id="editBudgetsBtn" class="btn-secondary">Edit categories</button>
                 </div>
 
                 <div id="shareBar" class="share-bar mt-5 flex h-2.5 gap-0.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800" aria-hidden="true"></div>
 
                 <ul id="categoryList" class="mt-4 divide-y divide-slate-100 dark:divide-slate-800"></ul>
 
-                <form id="budgetForm" class="hidden" novalidate>
-                    <ul id="budgetEditList" class="mt-4 divide-y divide-slate-100 dark:divide-slate-800"></ul>
+                <form id="budgetForm" class="hidden" novalidate aria-labelledby="catHeading">
+                    <p class="mt-4 text-sm muted">Rename, recolour, reorder or remove any category, and set its monthly budget. When you remove a category, you choose where its expenses go.</p>
+                    <div class="mt-4 hidden grid-cols-[2rem_minmax(0,1fr)_9rem_6rem] gap-2 text-xs font-medium muted sm:grid" aria-hidden="true">
+                        <span></span><span>Name</span><span class="text-right">Monthly budget</span><span></span>
+                    </div>
+                    <ul id="budgetEditList" class="divide-y divide-slate-100 dark:divide-slate-800"></ul>
                     <div class="mt-4 border-t border-slate-100 pt-4 dark:border-slate-800">
                         <label for="newCategory" class="label">Add a category</label>
                         <div class="flex gap-2">
@@ -216,7 +224,7 @@
                     </div>
                     <div class="mt-2 flex justify-end gap-2">
                         <button type="button" id="cancelBudgetsBtn" class="btn-ghost">Cancel</button>
-                        <button type="submit" class="btn-primary">Save budgets</button>
+                        <button type="submit" class="btn-primary">Save changes</button>
                     </div>
                 </form>
             </section>
@@ -298,9 +306,25 @@
         </section>
     </main>
 
-    <footer class="mx-auto flex max-w-6xl items-center gap-2 px-4 pb-10 text-xs muted sm:px-6">
-        <svg class="icon h-3.5 w-3.5" aria-hidden="true"><use href="#i-lock"/></svg>
-        Your data is stored only in this browser. Nothing is sent to a server.
+    <footer class="mx-auto max-w-6xl px-4 pb-10 sm:px-6">
+        <div class="flex flex-col gap-4 border-t border-slate-200 pt-6 text-xs muted md:flex-row md:items-center md:justify-between dark:border-slate-800">
+            <p class="flex items-center gap-2">
+                <svg class="icon h-3.5 w-3.5" aria-hidden="true"><use href="#i-lock"/></svg>
+                Your data is stored only in this browser. Nothing is sent to a server.
+            </p>
+            <nav aria-label="Credits" class="flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px]">
+                <span class="inline-flex items-center gap-1.5">
+                    <svg class="icon h-3.5 w-3.5" aria-hidden="true"><use href="#i-user"/></svg>
+                    Made by <a class="footer-link" href="https://johnvexcoder.github.io" target="_blank" rel="noopener noreferrer">Johnvexcoder<span class="sr-only"> (opens in a new tab)</span></a>
+                </span>
+                <a class="footer-link" href="https://github.com/johnvexcoder/Smart-Expense-Visualizer" target="_blank" rel="noopener noreferrer">
+                    <svg class="icon h-3.5 w-3.5" aria-hidden="true"><use href="#i-github"/></svg>Repository<span class="sr-only"> on GitHub (opens in a new tab)</span>
+                </a>
+                <a class="footer-link" href="https://ko-fi.com/johnvexcoder" target="_blank" rel="noopener noreferrer">
+                    <svg class="icon h-3.5 w-3.5" aria-hidden="true"><use href="#i-coffee"/></svg>Support me on Ko-fi<span class="sr-only"> (opens in a new tab)</span>
+                </a>
+            </nav>
+        </div>
     </footer>
 
     <!-- Toasts -->

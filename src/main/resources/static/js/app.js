@@ -166,7 +166,6 @@
         state.expenses.forEach((e) => {
             if (!findCategory(e.category)) insertCategory(e.category);
         });
-        if (!findCategory('Other')) state.categories.push('Other');
 
         const budgets = read(KEYS.budgets, {}, isPlainObject);
         state.budgets = {};
@@ -203,21 +202,38 @@
     }
 
     // ------------------------------------------------------------------
-    // Category colours: fixed per category, never reassigned by rank
+    // Category colours: stored per category, never reassigned by rank
     // ------------------------------------------------------------------
 
-    function colorOf(cat) {
-        if (FIXED_SLOTS[cat]) return `var(--c${FIXED_SLOTS[cat]})`;
-        if (cat === 'Other') return 'var(--c-other)';
+    const PALETTE = [
+        { slot: 1, name: 'Blue' }, { slot: 2, name: 'Orange' }, { slot: 3, name: 'Aqua' }, { slot: 4, name: 'Yellow' },
+        { slot: 5, name: 'Magenta' }, { slot: 6, name: 'Green' }, { slot: 7, name: 'Violet' }, { slot: 'other', name: 'Gray' }
+    ];
+    const isSlot = (slot) => PALETTE.some((p) => p.slot === slot);
+    const slotVar = (slot) => (slot === 'other' ? 'var(--c-other)' : `var(--c${slot})`);
+    const slotName = (slot) => (PALETTE.find((p) => p.slot === slot) || PALETTE[PALETTE.length - 1]).name;
+
+    /** First free palette slot: the default's own slot, then custom slots, then any. */
+    function pickSlot(cat, taken) {
+        if (FIXED_SLOTS[cat] && !taken.has(FIXED_SLOTS[cat])) return FIXED_SLOTS[cat];
+        if (cat === 'Other') return 'other';
+        return CUSTOM_SLOTS.find((s) => !taken.has(s)) || [1, 2, 3, 4, 5, 6, 7].find((s) => !taken.has(s)) || 'other';
+    }
+
+    function slotOf(cat) {
         let slot = state.colors[cat];
-        if (!CUSTOM_SLOTS.includes(slot)) {
-            const used = new Set(Object.values(state.colors));
-            slot = CUSTOM_SLOTS.find((s) => !used.has(s)) || 'other';
+        if (!isSlot(slot)) {
+            const taken = new Set(Object.entries(state.colors)
+                .filter(([c]) => c !== cat && state.categories.includes(c))
+                .map(([, s]) => s));
+            slot = pickSlot(cat, taken);
             state.colors[cat] = slot;
             saveColors();
         }
-        return slot === 'other' ? 'var(--c-other)' : `var(--c${slot})`;
+        return slot;
     }
+
+    const colorOf = (cat) => slotVar(slotOf(cat));
 
     // ------------------------------------------------------------------
     // Derived data
@@ -426,30 +442,6 @@
         }).join('');
 
         $('#categoryList').classList.toggle('cat-list-focused', !!state.filterCat);
-    }
-
-    function renderBudgetEditor() {
-        const draft = state.budgetDraft;
-        const usage = {};
-        state.expenses.forEach((e) => { usage[e.category] = (usage[e.category] || 0) + 1; });
-        $('#budgetEditList').innerHTML = draft.categories.map((c, i) => {
-            const isDefault = DEFAULT_CATEGORIES.includes(c);
-            const used = usage[c] || 0;
-            const removable = !isDefault && !used;
-            const val = draft.budgets[c] ? String(draft.budgets[c]) : '';
-            return `<li class="flex items-center gap-3 py-2.5">
-                <span class="cat-dot" style="background:${colorOf(c)}"></span>
-                <label for="budget-${i}" class="min-w-0 flex-1 truncate text-sm font-medium">${esc(c)}</label>
-                <div class="relative w-36">
-                    <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm muted">₱</span>
-                    <input id="budget-${i}" type="text" inputmode="decimal" class="field pl-7 text-right tabular-nums" placeholder="No budget"
-                           value="${esc(val)}" data-budget-cat="${esc(c)}" autocomplete="off">
-                </div>
-                ${isDefault ? '<span class="w-8"></span>' : `<button type="button" class="icon-btn h-8 w-8" data-remove-cat="${esc(c)}" ${removable ? '' : 'disabled aria-disabled="true"'}
-                    aria-label="${esc(removable ? `Remove category ${c}` : `${c} can’t be removed: used by ${plural(used, 'expense')}`)}"
-                    title="${esc(removable ? 'Remove category' : `Used by ${plural(used, 'expense')}`)}">${icon('i-trash')}</button>`}
-            </li>`;
-        }).join('');
     }
 
     function trendWindow() {
@@ -792,55 +784,253 @@
         if (btn) btn.focus();
     }
 
-    // Budgets & categories -----------------------------------------------
+    // Categories & budgets editor -----------------------------------------
+    //
+    // Edits happen on a draft; nothing is stored until "Save changes".
+    // Every category can be renamed, recoloured, reordered or removed.
+
+    let rowSeq = 0;
+    const newRowKey = () => `r${++rowSeq}`;
+    const draftRow = (key) => state.budgetDraft.rows.find((r) => r.key === key);
+    const liveRows = () => state.budgetDraft.rows.filter((r) => !r.deleted);
 
     function openBudgetEditor() {
-        state.budgetDraft = { categories: state.categories.slice(), budgets: { ...state.budgets }, colorsBefore: { ...state.colors } };
+        const usage = {};
+        state.expenses.forEach((e) => { usage[e.category] = (usage[e.category] || 0) + 1; });
+        state.budgetDraft = {
+            usage,
+            openColor: null,
+            rows: state.categories.map((c) => ({
+                key: newRowKey(),
+                original: c,
+                name: c,
+                budget: state.budgets[c] ? String(state.budgets[c]) : '',
+                slot: slotOf(c),
+                deleted: false,
+                moveTo: null
+            }))
+        };
+        setCategoryMessage('', '');
         renderCategories();
-        const first = $('#budgetEditList input');
+        const first = $('#budgetEditList [data-name]');
         if (first) first.focus();
     }
 
-    function closeBudgetEditor(restoreColors) {
-        if (restoreColors && state.budgetDraft) {
-            state.colors = state.budgetDraft.colorsBefore;
-            saveColors();
-        }
+    function closeBudgetEditor() {
         state.budgetDraft = null;
+        setCategoryMessage('', '');
         renderCategories();
         $('#editBudgetsBtn').focus();
     }
 
+    /** Copy what the person typed into the draft before re-rendering the editor. */
     function syncDraftFromInputs() {
-        const draft = state.budgetDraft;
-        if (!draft) return true;
-        let ok = true;
-        $$('#budgetEditList input[data-budget-cat]').forEach((input) => {
-            const cat = input.dataset.budgetCat;
-            const raw = input.value.trim();
-            if (!raw) { delete draft.budgets[cat]; input.setAttribute('aria-invalid', 'false'); return; }
-            const cents = parseAmount(raw);
-            if (Number.isNaN(cents)) { ok = false; input.setAttribute('aria-invalid', 'true'); return; }
-            input.setAttribute('aria-invalid', 'false');
-            draft.budgets[cat] = cents / 100;
+        if (!state.budgetDraft) return;
+        $$('#budgetEditList [data-row]').forEach((li) => {
+            const row = draftRow(li.dataset.row);
+            if (!row) return;
+            const name = li.querySelector('[data-name]');
+            const budget = li.querySelector('[data-budget]');
+            const move = li.querySelector('[data-move]');
+            if (name) row.name = name.value;
+            if (budget) row.budget = budget.value;
+            if (move) row.moveTo = move.value;
         });
-        return ok;
+    }
+
+    function renderBudgetEditor() {
+        const draft = state.budgetDraft;
+        const live = liveRows();
+        $('#budgetEditList').innerHTML = draft.rows.map((row) => {
+            const label = row.name.trim() || row.original || 'new category';
+            if (row.deleted) {
+                const used = row.original ? draft.usage[row.original] || 0 : 0;
+                const options = live.map((r) => `<option value="${r.key}" ${r.key === row.moveTo ? 'selected' : ''}>${esc(r.name.trim() || 'Untitled')}</option>`).join('');
+                return `<li class="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5" data-row="${row.key}">
+                    <span class="cat-dot opacity-40" style="background:${slotVar(row.slot)}"></span>
+                    <span class="text-sm muted line-through">${esc(label)}</span>
+                    <span class="text-xs muted">Will be removed</span>
+                    ${used ? `<label class="flex items-center gap-2 text-xs muted sm:ml-auto">Move ${plural(used, 'expense')} to
+                        <select class="field h-8 w-auto py-0 text-xs" data-move>${options}</select></label>` : '<span class="sm:ml-auto"></span>'}
+                    <button type="button" class="btn-ghost ml-auto h-8 px-2.5 text-xs sm:ml-0" data-restore aria-label="${esc(`Keep ${label}`)}">Undo</button>
+                </li>`;
+            }
+            const i = live.indexOf(row);
+            const open = draft.openColor === row.key;
+            const swatches = open
+                ? `<div class="mt-2 flex flex-wrap gap-2 pl-1" role="radiogroup" aria-label="${esc(`Colour for ${label}`)}">${PALETTE.map((p) => `<button type="button" role="radio" class="swatch" aria-checked="${p.slot === row.slot}" tabindex="${p.slot === row.slot ? 0 : -1}" aria-label="${p.name}" title="${p.name}" data-pick-slot="${p.slot}" style="background:${slotVar(p.slot)}"></button>`).join('')}</div>`
+                : '';
+            return `<li class="py-2.5" data-row="${row.key}">
+                <div class="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 sm:grid-cols-[auto_minmax(0,1fr)_9rem_auto]">
+                    <button type="button" class="swatch-btn" data-color-toggle aria-expanded="${open}" aria-label="${esc(`Colour for ${label}: ${slotName(row.slot)}. Change colour`)}" title="Change colour">
+                        <span class="cat-dot !h-3.5 !w-3.5" style="background:${slotVar(row.slot)}"></span>
+                    </button>
+                    <input type="text" class="field" data-name maxlength="${MAX_CATEGORY_LENGTH}" value="${esc(row.name)}" placeholder="Category name" autocomplete="off" aria-label="${esc(`Name of category ${i + 1}`)}">
+                    <div class="relative col-span-2 col-start-2 row-start-2 sm:col-span-1 sm:col-start-auto sm:row-start-auto">
+                        <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm muted">₱</span>
+                        <input type="text" inputmode="decimal" class="field pl-7 text-right tabular-nums" data-budget placeholder="No budget" value="${esc(row.budget)}" autocomplete="off" aria-label="${esc(`Monthly budget for ${label}`)}">
+                    </div>
+                    <div class="flex items-center">
+                        <button type="button" class="icon-btn h-8 w-8" data-move-row="-1" ${i === 0 ? 'disabled' : ''} aria-label="${esc(`Move ${label} up`)}" title="Move up">${icon('i-chev-up')}</button>
+                        <button type="button" class="icon-btn h-8 w-8" data-move-row="1" ${i === live.length - 1 ? 'disabled' : ''} aria-label="${esc(`Move ${label} down`)}" title="Move down">${icon('i-chev-down')}</button>
+                        <button type="button" class="icon-btn h-8 w-8 hover:!text-red-600 dark:hover:!text-red-400" data-delete-row aria-label="${esc(`Remove ${label}`)}" title="Remove">${icon('i-trash')}</button>
+                    </div>
+                </div>
+                ${swatches}
+            </li>`;
+        }).join('');
+    }
+
+    function focusInRow(key, selector) {
+        const li = $(`#budgetEditList [data-row="${key}"]`);
+        const el = li && (li.querySelector(`${selector}:not([disabled])`) || li.querySelector('[data-name], [data-restore]'));
+        if (el) el.focus();
+    }
+
+    function handleEditorClick(e) {
+        const li = e.target.closest('[data-row]');
+        if (!li || !state.budgetDraft) return;
+        const row = draftRow(li.dataset.row);
+        const draft = state.budgetDraft;
+        syncDraftFromInputs();
+
+        if (e.target.closest('[data-color-toggle]')) {
+            draft.openColor = draft.openColor === row.key ? null : row.key;
+            renderBudgetEditor();
+            focusInRow(row.key, draft.openColor ? '.swatch[aria-checked="true"]' : '[data-color-toggle]');
+        } else if (e.target.closest('[data-pick-slot]')) {
+            const raw = e.target.closest('[data-pick-slot]').dataset.pickSlot;
+            row.slot = raw === 'other' ? 'other' : Number(raw);
+            draft.openColor = null;
+            renderBudgetEditor();
+            focusInRow(row.key, '[data-color-toggle]');
+        } else if (e.target.closest('[data-move-row]')) {
+            const dir = Number(e.target.closest('[data-move-row]').dataset.moveRow);
+            const rows = draft.rows;
+            const from = rows.indexOf(row);
+            let to = from + dir;
+            while (rows[to] && rows[to].deleted) to += dir;
+            if (!rows[to]) return;
+            [rows[from], rows[to]] = [rows[to], rows[from]];
+            renderBudgetEditor();
+            focusInRow(row.key, `[data-move-row="${dir}"]`);
+        } else if (e.target.closest('[data-delete-row]')) {
+            const live = liveRows();
+            if (live.length === 1) { setCategoryMessage('Keep at least one category.', 'error'); return; }
+            if (!row.original) {
+                draft.rows = draft.rows.filter((r) => r !== row);
+                renderBudgetEditor();
+                setCategoryMessage(`Removed “${row.name.trim() || 'new category'}”.`, '');
+                $('#newCategory').focus();
+                return;
+            }
+            row.deleted = true;
+            const others = live.filter((r) => r !== row);
+            const fallback = others.find((r) => r.name.trim().toLowerCase() === 'other') || others[0];
+            row.moveTo = fallback.key;
+            if (draft.openColor === row.key) draft.openColor = null;
+            renderBudgetEditor();
+            const used = draft.usage[row.original] || 0;
+            setCategoryMessage(used ? `“${row.name.trim()}” will be removed when you save. Choose where its ${plural(used, 'expense')} go.` : `“${row.name.trim()}” will be removed when you save.`, '');
+            focusInRow(row.key, used ? '[data-move]' : '[data-restore]');
+        } else if (e.target.closest('[data-restore]')) {
+            row.deleted = false;
+            row.moveTo = null;
+            renderBudgetEditor();
+            setCategoryMessage('', '');
+            focusInRow(row.key, '[data-name]');
+        }
+    }
+
+    function handleEditorKeydown(e) {
+        const swatch = e.target.closest('.swatch');
+        if (swatch && ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'].includes(e.key)) {
+            e.preventDefault();
+            const all = $$('.swatch', swatch.parentElement);
+            const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1;
+            all[(all.indexOf(swatch) + step + all.length) % all.length].focus();
+            return;
+        }
+        if (e.key === 'Escape') {
+            e.preventDefault();
+            if (state.budgetDraft && state.budgetDraft.openColor) {
+                const key = state.budgetDraft.openColor;
+                syncDraftFromInputs();
+                state.budgetDraft.openColor = null;
+                renderBudgetEditor();
+                focusInRow(key, '[data-color-toggle]');
+            } else {
+                closeBudgetEditor();
+            }
+        }
     }
 
     function saveBudgetEditor(e) {
         e.preventDefault();
-        if (!syncDraftFromInputs()) {
-            setCategoryMessage('Budgets must be amounts above ₱0, with up to two decimals. Leave a field empty for no budget.', 'error');
-            const bad = $('#budgetEditList input[aria-invalid="true"]');
-            if (bad) bad.focus();
-            return;
-        }
+        syncDraftFromInputs();
         const draft = state.budgetDraft;
-        state.categories = draft.categories.slice();
+        const live = liveRows();
+        if (!live.length) { setCategoryMessage('Keep at least one category.', 'error'); return; }
+
+        let error = null;
+        let bad = null;
+        const seen = new Set();
+        live.forEach((row) => {
+            const li = $(`#budgetEditList [data-row="${row.key}"]`);
+            const nameEl = li.querySelector('[data-name]');
+            const budgetEl = li.querySelector('[data-budget]');
+            const name = row.name.trim().replace(/\s+/g, ' ');
+            let msg = null;
+            if (!name) msg = 'Every category needs a name.';
+            else if (name.length > MAX_CATEGORY_LENGTH) msg = `Keep names to ${MAX_CATEGORY_LENGTH} characters or fewer.`;
+            else if (seen.has(name.toLowerCase())) msg = `Two categories are named “${name}”. Give each a different name.`;
+            seen.add(name.toLowerCase());
+            nameEl.setAttribute('aria-invalid', String(!!msg));
+            if (msg && !error) { error = msg; bad = nameEl; }
+            row.cleanName = name;
+
+            const raw = row.budget.trim();
+            row.cents = raw ? parseAmount(raw) : 0;
+            const budgetBad = Number.isNaN(row.cents);
+            budgetEl.setAttribute('aria-invalid', String(budgetBad));
+            if (budgetBad && !error) { error = 'Budgets must be amounts above ₱0, with up to two decimals. Leave a field empty for no budget.'; bad = budgetEl; }
+        });
+        if (error) { setCategoryMessage(error, 'error'); bad.focus(); return; }
+
+        const snapshot = {
+            expenses: state.expenses.map((x) => ({ ...x })),
+            categories: state.categories.slice(),
+            budgets: { ...state.budgets },
+            colors: { ...state.colors },
+            filterCat: state.filterCat
+        };
+
+        // Old name -> new name, for renamed categories and for removed ones (their destination).
+        const rename = {};
+        live.forEach((r) => { if (r.original) rename[r.original] = r.cleanName; });
+        let moved = 0;
+        draft.rows.filter((r) => r.deleted && r.original).forEach((r) => {
+            const target = draftRow(r.moveTo);
+            const dest = target && !target.deleted ? target : live[0];
+            rename[r.original] = dest.cleanName;
+            moved += draft.usage[r.original] || 0;
+        });
+        const mapName = (n) => (n && rename[n]) || n;
+
+        state.expenses.forEach((x) => { x.category = mapName(x.category); });
+        state.categories = live.map((r) => r.cleanName);
         state.budgets = {};
-        draft.categories.forEach((c) => { if (draft.budgets[c]) state.budgets[c] = draft.budgets[c]; });
-        // Free colour slots of removed categories
-        Object.keys(state.colors).forEach((c) => { if (!state.categories.includes(c)) delete state.colors[c]; });
+        state.colors = {};
+        live.forEach((r) => {
+            if (r.cents) state.budgets[r.cleanName] = r.cents / 100;
+            state.colors[r.cleanName] = r.slot;
+        });
+        state.filterCat = state.categories.includes(mapName(state.filterCat)) ? mapName(state.filterCat) : '';
+        state.lastCategory = mapName($('#category').value || state.lastCategory);
+        $('#category').value = '';
+        state.editingId = null;
+
+        saveExpenses();
         saveCategories();
         saveBudgets();
         saveColors();
@@ -848,7 +1038,17 @@
         state.budgetDraft = null;
         setCategoryMessage('', '');
         render();
-        toast('Budgets saved.');
+        toast(moved ? `Categories saved. Moved ${plural(moved, 'expense')}.` : 'Categories saved.', {
+            timeout: 8000,
+            action: {
+                label: 'Undo',
+                fn: () => {
+                    Object.assign(state, snapshot);
+                    saveExpenses(); saveCategories(); saveBudgets(); saveColors();
+                    render();
+                }
+            }
+        });
         $('#editBudgetsBtn').focus();
     }
 
@@ -863,28 +1063,24 @@
         const input = $('#newCategory');
         const name = input.value.trim().replace(/\s+/g, ' ');
         const draft = state.budgetDraft;
-        input.setAttribute('aria-invalid', 'false');
-        if (!name) { setCategoryMessage('Type a category name first.', 'error'); input.setAttribute('aria-invalid', 'true'); input.focus(); return; }
-        if (name.length > MAX_CATEGORY_LENGTH) { setCategoryMessage(`Keep it to ${MAX_CATEGORY_LENGTH} characters or fewer.`, 'error'); input.setAttribute('aria-invalid', 'true'); input.focus(); return; }
-        if (findCategory(name, draft.categories)) { setCategoryMessage(`“${findCategory(name, draft.categories)}” already exists.`, 'error'); input.setAttribute('aria-invalid', 'true'); input.focus(); return; }
         syncDraftFromInputs();
-        insertCategory(name, draft.categories);
-        colorOf(name);
+        const live = liveRows();
+        const clash = live.find((r) => r.name.trim().toLowerCase() === name.toLowerCase());
+        input.setAttribute('aria-invalid', 'false');
+        let msg = null;
+        if (!name) msg = 'Type a category name first.';
+        else if (name.length > MAX_CATEGORY_LENGTH) msg = `Keep it to ${MAX_CATEGORY_LENGTH} characters or fewer.`;
+        else if (clash) msg = `“${clash.name.trim()}” already exists.`;
+        if (msg) { setCategoryMessage(msg, 'error'); input.setAttribute('aria-invalid', 'true'); input.focus(); return; }
+
+        const taken = new Set(live.map((r) => r.slot));
+        const row = { key: newRowKey(), original: null, name, budget: '', slot: pickSlot(name, taken), deleted: false, moveTo: null };
+        const otherIdx = draft.rows.findIndex((r) => !r.deleted && r.name.trim().toLowerCase() === 'other');
+        if (otherIdx === -1) draft.rows.push(row); else draft.rows.splice(otherIdx, 0, row);
         input.value = '';
         renderBudgetEditor();
         setCategoryMessage(`Added “${name}”. Save to keep it.`, 'success');
-        const newInput = $(`#budgetEditList input[data-budget-cat="${CSS.escape(name)}"]`);
-        if (newInput) newInput.focus();
-    }
-
-    function removeCategory(name) {
-        const draft = state.budgetDraft;
-        syncDraftFromInputs();
-        draft.categories = draft.categories.filter((c) => c !== name);
-        delete draft.budgets[name];
-        renderBudgetEditor();
-        setCategoryMessage(`Removed “${name}”. Save to confirm.`, '');
-        $('#newCategory').focus();
+        focusInRow(row.key, '[data-budget]');
     }
 
     // Data menu: CSV, sample data, delete all ------------------------------
@@ -1028,10 +1224,13 @@
         }
 
         state.expenses.push(...items);
+        items.forEach((x) => { if (!findCategory(x.category)) insertCategory(x.category); });
         saveExpenses();
+        saveCategories();
 
         if (!Object.keys(state.budgets).length) {
             state.budgets = { Hosting: 3500, Tools: 3000, Software: 4500, Courses: 2500, Other: 1800 };
+            Object.keys(state.budgets).forEach((c) => { if (!state.categories.includes(c)) delete state.budgets[c]; });
             saveBudgets();
             write(KEYS.sampleBudgets, true);
         }
@@ -1258,19 +1457,14 @@
         catList.addEventListener('focusout', () => highlight(null));
 
         $('#editBudgetsBtn').addEventListener('click', openBudgetEditor);
-        $('#cancelBudgetsBtn').addEventListener('click', () => { setCategoryMessage('', ''); closeBudgetEditor(true); });
+        $('#cancelBudgetsBtn').addEventListener('click', closeBudgetEditor);
         $('#budgetForm').addEventListener('submit', saveBudgetEditor);
         $('#addCategoryBtn').addEventListener('click', addCategory);
         $('#newCategory').addEventListener('keydown', (e) => {
             if (e.key === 'Enter') { e.preventDefault(); addCategory(); }
         });
-        $('#budgetEditList').addEventListener('click', (e) => {
-            const btn = e.target.closest('[data-remove-cat]');
-            if (btn && !btn.disabled) removeCategory(btn.dataset.removeCat);
-        });
-        $('#budgetForm').addEventListener('keydown', (e) => {
-            if (e.key === 'Escape') { e.preventDefault(); setCategoryMessage('', ''); closeBudgetEditor(true); }
-        });
+        $('#budgetEditList').addEventListener('click', handleEditorClick);
+        $('#budgetForm').addEventListener('keydown', handleEditorKeydown);
 
         // Transactions
         let searchTimer;
