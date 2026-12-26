@@ -23,6 +23,16 @@ java -jar target/smart-expense-visualizer-1.0.0-SNAPSHOT.jar
 
 Change the port with `--server.port=3000` (or `-Dspring-boot.run.arguments="--server.port=3000"` with Maven).
 
+## Deploy to Vercel
+
+The app needs no server logic, so Vercel can host it as a static site. Vercel has no Java runtime; `vercel.json` skips Spring Boot and copies `index.html`, `css/` and `js/` into `dist/` at build time.
+
+1. Import this repository in Vercel (**Add New → Project**).
+2. Keep the defaults: `vercel.json` sets the build command and the `dist` output folder.
+3. Deploy.
+
+Or from a terminal with the Vercel CLI: `vercel` for a preview, `vercel --prod` for production.
+
 ## Features
 
 **Month status**
@@ -71,6 +81,7 @@ Change the port with `--server.port=3000` (or `-Dspring-boot.run.arguments="--se
 ```
 Smart-Expense-Visualizer/
 ├── pom.xml
+├── vercel.json                    # Static deploy config for Vercel
 ├── PRODUCT.md                     # Product context for design work
 ├── DESIGN.md                      # Visual system: tokens, components, rules
 └── src/main/

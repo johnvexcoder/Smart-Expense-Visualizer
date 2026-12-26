@@ -11,3 +11,7 @@ target/
 .idea/
 *.iml
 node_modules/
+
+# Vercel static build output
+dist/
+.vercel/
