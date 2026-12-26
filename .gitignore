@@ -18,9 +18,15 @@ dist/
 
 # AI agent notes and docs stay local. README.md is the only markdown file published.
 *.md
+*.MD
 !README.md
+docs/
 .impeccable/
 .claude/
 .cursor/
+.windsurf/
+.codex/
+.gemini/
+.aider*
+.continue/
 .github/copilot-instructions.md
-docs/
