@@ -15,3 +15,12 @@ node_modules/
 # Vercel static build output
 dist/
 .vercel/
+
+# AI agent notes and docs stay local. README.md is the only markdown file published.
+*.md
+!README.md
+.impeccable/
+.claude/
+.cursor/
+.github/copilot-instructions.md
+docs/

@@ -82,8 +82,6 @@ Or from a terminal with the Vercel CLI: `vercel` for a preview, `vercel --prod` 
 Smart-Expense-Visualizer/
 ├── pom.xml
 ├── vercel.json                    # Static deploy config for Vercel
-├── PRODUCT.md                     # Product context for design work
-├── DESIGN.md                      # Visual system: tokens, components, rules
 └── src/main/
     ├── java/com/example/expense/
     │   ├── ExpenseVisualizerApplication.java
