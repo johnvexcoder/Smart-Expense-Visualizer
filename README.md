@@ -25,13 +25,18 @@ Change the port with `--server.port=3000` (or `-Dspring-boot.run.arguments="--se
 
 ## Deploy to Vercel
 
-The app needs no server logic, so Vercel can host it as a static site. Vercel has no Java runtime; `vercel.json` skips Spring Boot and copies `index.html`, `css/` and `js/` into `dist/` at build time.
+Live: https://smart-expense-visualizer-weld.vercel.app
 
-1. Import this repository in Vercel (**Add New → Project**).
-2. Keep the defaults: `vercel.json` sets the build command and the `dist` output folder.
-3. Deploy.
+The app needs no server logic, so Vercel hosts it as a static site (Vercel has no Java runtime). `vercel.json` copies `index.html`, `css/` and `js/` into `dist/` at build time.
 
-Or from a terminal with the Vercel CLI: `vercel` for a preview, `vercel --prod` for production.
+Deploys are made from local files, not from GitHub. With the [Vercel CLI](https://vercel.com/docs/cli) installed and logged in:
+
+```bash
+./deploy.sh            # production
+./deploy.sh --preview  # preview deployment
+```
+
+The script uploads a clean temporary copy without `.git`, so the Vercel project stays unconnected to the repository and pushes never trigger a deploy. The project link is kept in `.vercel/project.json` (git-ignored).
 
 ## Features
 
@@ -82,6 +87,7 @@ Or from a terminal with the Vercel CLI: `vercel` for a preview, `vercel --prod` 
 Smart-Expense-Visualizer/
 ├── pom.xml
 ├── vercel.json                    # Static deploy config for Vercel
+├── deploy.sh                      # Local deploy to Vercel
 └── src/main/
     ├── java/com/example/expense/
     │   ├── ExpenseVisualizerApplication.java
